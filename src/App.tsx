@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Activity, ArrowDownRight, ArrowUpRight, CalendarDays, ChevronDown, CircleHelp, CloudRain, Download, Info, Layers3, Search, Thermometer, X } from 'lucide-react';
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import ClimateMap from './ClimateMap';
+import { monthChartTimeline, monthChartTicks } from './chartTimeline';
 import { getAnomalies, getMeta, getSeries, isStaticData } from './dataClient';
 import { countryDisplayName, countryFlagUrl, countryOptions } from './countryCatalog';
 import PeriodPicker from './PeriodPicker';
@@ -52,7 +53,7 @@ export default function App() {
       setMetaByMetric(previous=>({...previous,[metric]:m}));
       if(!initializedMeta.current && m.latest_date){
         initializedMeta.current=true;
-        const d=new Date(`${m.latest_date}T12:00:00Z`);d.setUTCDate(1);d.setUTCMonth(d.getUTCMonth()-1);
+        const d=new Date(`${m.latest_date}T12:00:00Z`);d.setUTCDate(1);
         setAnchor(d.toISOString().slice(0,10));setEndInput(m.latest_date);
       }
       const latest=m.latest_date;
@@ -82,6 +83,9 @@ export default function App() {
   },[metric,selected,rangeStart,effectiveEnd,valid]);
 
   const rows=data?.countries||[];
+  const fullMonthChart=kind==='month'&&series?.grouping==='day';
+  const chartPoints=fullMonthChart ? monthChartTimeline(series.points,rangeStart,rangeEnd) : series?.points||[];
+  const chartTicks=fullMonthChart ? monthChartTicks(rangeStart,rangeEnd) : undefined;
   const current=rows.find(r=>r.iso3===selected);
   const currentFlag=selected?countryFlagUrl(selected):null;
   const missingCountry=selected && data && !current ? countryDisplayName(selected,selected) : null;
@@ -148,7 +152,7 @@ export default function App() {
           <div className={`anomaly-hero ${metric==='precipitation'?'precipitation':''} ${current.anomaly>=0?'positive':'negative'}`}><div className="anomaly-caption">{metric==='precipitation'?'NOKRIŠŅU NOVIRZE':'TEMPERATŪRAS ANOMĀLIJA'}</div><div className="anomaly-value">{fmt(current.anomaly,metric,2)}</div><div className="anomaly-descriptor">{current.anomaly>=0?<ArrowUpRight size={17}/>:<ArrowDownRight size={17}/>} {metric==='precipitation'?(current.anomaly>=0?'Vairāk':'Mazāk'):(current.anomaly>=0?'Siltāks':'Aukstāks')} {metric==='precipitation'?'nokrišņu nekā parasti':'par klimatisko normu šajā valstī'}</div></div>
           <div className="metric-grid"><div><span>{metric==='precipitation'?'FAKTISKĀ SUMMA':'FAKTISKĀ VIDĒJĀ'}</span><strong>{amount(current.actual,metric)}</strong></div><div><span>1991–2020 NORMA</span><strong>{amount(current.normal,metric)}</strong></div></div>
           <div className="detail-section-title"><Activity size={16}/> ANOMĀLIJAS DINAMIKA</div>
-          <div className="chart-wrap">{series?.points.length?<ResponsiveContainer width="100%" height={164}><AreaChart data={series.points} margin={{top:12,right:4,left:-28,bottom:0}}><defs><linearGradient id="chartFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor={metric==='precipitation'?'#5eb4ce':'#eb907e'} stopOpacity={.45}/><stop offset="100%" stopColor={metric==='precipitation'?'#5eb4ce':'#eb907e'} stopOpacity={0}/></linearGradient></defs><CartesianGrid stroke="#25435a" strokeDasharray="3 4" vertical={false}/><XAxis dataKey="date" tick={{fill:'#8ca5b5',fontSize:10}} tickLine={false} axisLine={false} minTickGap={25}/><YAxis tick={{fill:'#8ca5b5',fontSize:10}} tickLine={false} axisLine={false} tickFormatter={v=>`${v}${metric==='precipitation'?'%':'°'}`}/><Tooltip contentStyle={{background:'#123149',border:'1px solid #345367',borderRadius:8,color:'#fff'}} formatter={(v)=>[fmt(Number(v),metric,2),'Anomālija']} labelFormatter={value=>typeof value==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(value)?displayDate(value):value}/><Area type="monotone" dataKey="anomaly" name="Anomālija" stroke={metric==='precipitation'?'#65bad3':'#ed9a88'} strokeWidth={2.2} fill="url(#chartFill)"/></AreaChart></ResponsiveContainer>:<div className="chart-empty">Dati nav pieejami</div>}</div>
+          <div className="chart-wrap">{series?.points.length?<ResponsiveContainer width="100%" height={164}><AreaChart data={chartPoints} margin={{top:12,right:4,left:-28,bottom:0}}><defs><linearGradient id="chartFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor={metric==='precipitation'?'#5eb4ce':'#eb907e'} stopOpacity={.45}/><stop offset="100%" stopColor={metric==='precipitation'?'#5eb4ce':'#eb907e'} stopOpacity={0}/></linearGradient></defs><CartesianGrid stroke="#25435a" strokeDasharray="3 4" vertical={false}/><XAxis dataKey="date" ticks={chartTicks} interval={fullMonthChart?0:undefined} tickFormatter={value=>fullMonthChart?String(Number(String(value).slice(-2))):value} tick={{fill:'#8ca5b5',fontSize:10}} tickLine={false} axisLine={false} minTickGap={25}/><YAxis tick={{fill:'#8ca5b5',fontSize:10}} tickLine={false} axisLine={false} tickFormatter={v=>`${v}${metric==='precipitation'?'%':'°'}`}/><Tooltip contentStyle={{background:'#123149',border:'1px solid #345367',borderRadius:8,color:'#fff'}} formatter={(v)=>[fmt(Number(v),metric,2),'Anomālija']} labelFormatter={value=>typeof value==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(value)?displayDate(value):value}/><Area type="monotone" dataKey="anomaly" name="Anomālija" stroke={metric==='precipitation'?'#65bad3':'#ed9a88'} strokeWidth={2.2} fill="url(#chartFill)" dot={series.points.length===1?{r:3}:false}/></AreaChart></ResponsiveContainer>:<div className="chart-empty">Dati nav pieejami</div>}</div>
           <div className="chart-foot"><span>{series?.grouping==='day'?'DIENAS VĒRTĪBAS':metric==='precipitation'?'MĒNEŠU NOVIRZES':'MĒNEŠU VIDĒJĀS'}</span><span>Anomālija {metric==='precipitation'?'%':'°C'}</span></div>
           <div className="detail-section-title"><Info size={16}/> DATU IEGŪŠANA</div>
           <p className="data-method">{dataMethod}{qualityNote}{meta?.mode!=='demo'&&current.provisional?' Jaunākās vērtības var būt provizoriskas.':''}</p>
